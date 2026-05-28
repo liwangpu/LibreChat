@@ -110,13 +110,10 @@ function AttachFileChat({
   } else if ((isAgents || endpointSupportsFiles) && !isUploadDisabled) {
     return (
       <AttachFileMenu
-        endpoint={endpoint}
         disabled={disableInputs}
-        endpointType={endpointType}
         conversationId={conversationId}
         agentId={conversation?.agent_id}
         endpointFileConfig={endpointFileConfig}
-        useResponsesApi={useResponsesApi}
         files={files}
         setFiles={setFiles}
         setFilesLoading={setFilesLoading}

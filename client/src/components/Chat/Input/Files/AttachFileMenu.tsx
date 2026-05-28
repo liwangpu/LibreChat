@@ -3,8 +3,6 @@ import { useRecoilState } from 'recoil';
 import * as Ariakit from '@ariakit/react';
 import {
   FileSearch,
-  ImageUpIcon,
-  FileType2Icon,
   FileImageIcon,
   TerminalSquareIcon,
 } from 'lucide-react';
@@ -16,13 +14,8 @@ import {
   SharePointIcon,
 } from '@librechat/client';
 import {
-  Providers,
   EToolResources,
-  EModelEndpoint,
-  isPermissiveMimeConfig,
   defaultAgentCapabilities,
-  bedrockDocumentExtensions,
-  isDocumentSupportedProvider,
 } from 'librechat-data-provider';
 import type { EndpointFileConfig, TConversation } from 'librechat-data-provider';
 import type { ExtendedFile, FileSetter } from '~/common';
@@ -40,21 +33,11 @@ import { ephemeralAgentByConvoId } from '~/store';
 import { MenuItemProps } from '~/common';
 import { cn } from '~/utils';
 
-type FileUploadType =
-  | 'image'
-  | 'document'
-  | 'image_document'
-  | 'image_document_extended'
-  | 'image_document_video_audio';
-
 interface AttachFileMenuProps {
   agentId?: string | null;
-  endpoint?: string | null;
   disabled?: boolean | null;
   conversationId: string;
-  endpointType?: EModelEndpoint | string;
   endpointFileConfig?: EndpointFileConfig;
-  useResponsesApi?: boolean;
   files: Map<string, ExtendedFile>;
   setFiles: FileSetter;
   setFilesLoading: React.Dispatch<React.SetStateAction<boolean>>;
@@ -63,12 +46,9 @@ interface AttachFileMenuProps {
 
 const AttachFileMenu = ({
   agentId,
-  endpoint,
   disabled,
-  endpointType,
   conversationId,
   endpointFileConfig,
-  useResponsesApi,
   files,
   setFiles,
   setFilesLoading,
@@ -106,110 +86,45 @@ const AttachFileMenu = ({
    * */
   const capabilities = useAgentCapabilities(agentsConfig?.capabilities ?? defaultAgentCapabilities);
 
-  const { fileSearchAllowedByAgent, codeAllowedByAgent, provider } = useAgentToolPermissions(
+  const { fileSearchAllowedByAgent, codeAllowedByAgent } = useAgentToolPermissions(
     agentId,
     ephemeralAgent,
   );
 
-  const handleUploadClick = useCallback(
-    (fileType?: FileUploadType) => {
-      if (!inputRef.current) {
-        return;
-      }
-      inputRef.current.value = '';
-      if (
-        fileType !== undefined &&
-        isPermissiveMimeConfig(endpointFileConfig?.supportedMimeTypes)
-      ) {
-        inputRef.current.accept = '';
-      } else if (fileType === 'image') {
-        inputRef.current.accept = 'image/*,.heif,.heic';
-      } else if (fileType === 'document') {
-        inputRef.current.accept = '.pdf,application/pdf';
-      } else if (fileType === 'image_document') {
-        inputRef.current.accept = 'image/*,.heif,.heic,.pdf,application/pdf';
-      } else if (fileType === 'image_document_extended') {
-        inputRef.current.accept = `image/*,.heif,.heic,${bedrockDocumentExtensions}`;
-      } else if (fileType === 'image_document_video_audio') {
-        inputRef.current.accept = 'image/*,.heif,.heic,.pdf,application/pdf,video/*,audio/*';
-      } else {
-        inputRef.current.accept = '';
-      }
-      inputRef.current.click();
-      inputRef.current.accept = '';
-    },
-    [endpointFileConfig?.supportedMimeTypes],
-  );
+  const handleUnifiedUploadClick = useCallback(() => {
+    if (!inputRef.current) {
+      return;
+    }
+    inputRef.current.value = '';
+    // Do not hardcode MIME filters here; endpoint file config + server validation
+    // determines what is accepted. This keeps unified upload from accidentally
+    // hiding valid non-image files in the OS picker.
+    inputRef.current.accept = '';
+    toolResourceRef.current = EToolResources.context;
+    inputRef.current.click();
+  }, []);
 
   const dropdownItems = useMemo(() => {
-    const setToolResource = (value: EToolResources | undefined) => {
-      toolResourceRef.current = value;
-    };
-
-    const createMenuItems = (onAction: (fileType?: FileUploadType) => void) => {
+    const createMenuItems = (onAction: () => void) => {
       const items: MenuItemProps[] = [];
 
-      let currentProvider = provider || endpoint;
-
-      // This will be removed in a future PR to formally normalize Providers comparisons to be case insensitive
-      if (currentProvider?.toLowerCase() === Providers.OPENROUTER) {
-        currentProvider = Providers.OPENROUTER;
-      }
-
-      const isAzureWithResponsesApi =
-        (currentProvider === EModelEndpoint.azureOpenAI ||
-          endpointType === EModelEndpoint.azureOpenAI) &&
-        useResponsesApi === true;
-
-      if (
-        isDocumentSupportedProvider(endpointType) ||
-        isDocumentSupportedProvider(currentProvider) ||
-        isAzureWithResponsesApi
-      ) {
-        items.push({
-          label: localize('com_ui_upload_provider'),
-          onClick: () => {
-            setToolResource(undefined);
-            let fileType: Exclude<FileUploadType, 'image' | 'document'> = 'image_document';
-            if (currentProvider === Providers.GOOGLE || currentProvider === Providers.OPENROUTER) {
-              fileType = 'image_document_video_audio';
-            } else if (
-              currentProvider === Providers.BEDROCK ||
-              endpointType === EModelEndpoint.bedrock
-            ) {
-              fileType = 'image_document_extended';
-            }
-            onAction(fileType);
-          },
-          icon: <FileImageIcon className="icon-md" />,
-        });
-      } else {
-        items.push({
-          label: localize('com_ui_upload_image_input'),
-          onClick: () => {
-            setToolResource(undefined);
-            onAction('image');
-          },
-          icon: <ImageUpIcon className="icon-md" />,
-        });
-      }
-
-      if (capabilities.contextEnabled) {
-        items.push({
-          label: localize('com_ui_upload_ocr_text'),
-          onClick: () => {
-            setToolResource(EToolResources.context);
-            onAction();
-          },
-          icon: <FileType2Icon className="icon-md" />,
-        });
-      }
+      // Unified upload button: single entry for all file types
+      // Replaces the old "Upload to Provider" + "Upload as Text" split.
+      // Backend auto-routes: images → base64 image_url, non-images → parser/OCR/STT
+      items.push({
+        label: localize('com_ui_upload_files'),
+        onClick: () => {
+          toolResourceRef.current = EToolResources.context;
+          onAction();
+        },
+        icon: <FileImageIcon className="icon-md" />,
+      });
 
       if (capabilities.fileSearchEnabled && fileSearchAllowedByAgent) {
         items.push({
           label: localize('com_ui_upload_file_search'),
           onClick: () => {
-            setToolResource(EToolResources.file_search);
+            toolResourceRef.current = EToolResources.file_search;
             setEphemeralAgent((prev) => ({
               ...prev,
               [EToolResources.file_search]: true,
@@ -224,7 +139,7 @@ const AttachFileMenu = ({
         items.push({
           label: localize('com_ui_upload_code_environment'),
           onClick: () => {
-            setToolResource(EToolResources.execute_code);
+            toolResourceRef.current = EToolResources.execute_code;
             setEphemeralAgent((prev) => ({
               ...prev,
               [EToolResources.execute_code]: true,
@@ -238,7 +153,7 @@ const AttachFileMenu = ({
       return items;
     };
 
-    const localItems = createMenuItems(handleUploadClick);
+    const localItems = createMenuItems(handleUnifiedUploadClick);
 
     if (sharePointEnabled) {
       const sharePointItems = createMenuItems(() => {
@@ -257,12 +172,8 @@ const AttachFileMenu = ({
     return localItems;
   }, [
     localize,
-    endpoint,
-    provider,
-    endpointType,
     capabilities,
-    useResponsesApi,
-    handleUploadClick,
+    handleUnifiedUploadClick,
     setEphemeralAgent,
     sharePointEnabled,
     codeAllowedByAgent,

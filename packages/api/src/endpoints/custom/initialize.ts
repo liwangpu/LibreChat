@@ -174,9 +174,24 @@ export async function initializeCustom({
 
   const options = getOpenAIConfig(apiKey, finalClientOptions, endpoint);
   if (options != null) {
-    (options as InitializeResultBase).useLegacyContent = true;
     (options as InitializeResultBase).endpointTokenConfig = endpointTokenConfig;
-  }
+
+    /**
+     * NOTE: `useLegacyContent` is intentionally NOT set here.
+     *
+     * The agents SDK's `formatContentStrings` already handles content arrays
+     * safely: it only converts content arrays to plain strings when ALL blocks
+     * are pure text. When `image_url` or other non-text blocks are present
+     * (vision requests), the array is preserved as-is.
+     *
+     * Setting `useLegacyContent = true` unconditionally for all custom
+     * endpoints was causing vision-capable models (e.g. DeepSeek, Ollama,
+     * xAI Grok) to lose image attachments. Modern OpenAI-compatible APIs
+     * support vision natively, and the legacy text-only mode is unnecessary.
+     *
+     * Custom endpoints that genuinely need text-only mode should configure
+     * it explicitly via agent config instead.
+     */
 
   const streamRate = clientOptions.streamRate as number | undefined;
   if (streamRate) {

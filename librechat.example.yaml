@@ -207,6 +207,13 @@ registration:
 # Note: If balance.enabled is true, transactions will always be enabled
 # regardless of this setting to ensure balance tracking works correctly
 
+# Example OCR settings (optional)
+# ocr:
+#   strategy: mistral_ocr  # Available: mistral_ocr, azure_mistral_ocr, vertexai_mistral_ocr, aliyun_ocr
+#   apiKey: '${OCR_API_KEY}'  # Mistral OCR: API key; Aliyun OCR: AccessKey ID
+#   baseURL: '${OCR_BASEURL}'  # Mistral OCR: API base URL; Aliyun OCR: AccessKey Secret
+#   mistralModel: 'mistral-ocr-latest'  # Only for Mistral-based strategies
+
 # speech:
 #   tts:
 #     openai:

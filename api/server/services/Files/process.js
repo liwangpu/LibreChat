@@ -712,6 +712,15 @@ const processAgentFileUpload = async ({ req, res, metadata }) => {
   } else if (tool_resource === EToolResources.context) {
     const { file_id, temp_file_id = null } = metadata;
 
+    // Unified upload: images skip parsing and go straight to storage
+    // (processAttachments will handle them as base64 image_url).
+    // Non-images go through parser/OCR/STT as before.
+    if (isImage) {
+      metadata.tool_resource = undefined;
+      // Fall through to the dual storage logic below
+      // (the same path used by tool_resource === undefined)
+    } else {
+
     /**
      * @param {object} params
      * @param {string} params.text
@@ -832,6 +841,7 @@ const processAgentFileUpload = async ({ req, res, metadata }) => {
 
     const { text, bytes } = await parseText({ req, file, file_id });
     return await createTextFile({ text, bytes, type: file.mimetype });
+    }
   }
 
   // Dual storage pattern for RAG files: Storage + Vector DB

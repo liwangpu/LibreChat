@@ -9,6 +9,8 @@
     "packages/*"
   ],
   "scripts": {
+    "predev": "npm run build:client-package --silent 2>/dev/null || npm run build:client-package",
+    "dev": "concurrently --names api,client --prefix-colors blue,green \"npm run backend:dev\" \"npm run frontend:dev\"",
     "update": "node config/update.js",
     "add-balance": "node config/add-balance.js",
     "set-balance": "node config/set-balance.js",
@@ -117,6 +119,7 @@
     "@playwright/test": "^1.56.1",
     "@types/react-virtualized": "^9.22.0",
     "caniuse-lite": "^1.0.30001741",
+    "concurrently": "^9.2.1",
     "cross-env": "^7.0.3",
     "elliptic": "^6.6.1",
     "eslint": "^9.39.1",

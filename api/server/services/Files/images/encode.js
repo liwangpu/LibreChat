@@ -1,6 +1,6 @@
 const axios = require('axios');
 const { logger } = require('@librechat/data-schemas');
-const { logAxiosError, validateImage } = require('@librechat/api');
+const { logAxiosError, validateImage, isEnabled } = require('@librechat/api');
 const {
   FileSources,
   VisionModes,
@@ -118,6 +118,11 @@ async function encodeAndFormat(req, files, params, mode) {
     const source = file.source ?? FileSources.local;
 
     if (!file.height) {
+      if (isEnabled(process.env.AGENT_DEBUG_LOGGING)) {
+        logger.debug(
+          `[encodeAndFormat] Skipping base64 encoding for file (no height): ${file.file_id} filepath=${file.filepath} filename=${file.filename} source=${source} height=${file.height} width=${file.width}`,
+        );
+      }
       promises.push([file, null]);
       continue;
     }
@@ -129,6 +134,12 @@ async function encodeAndFormat(req, files, params, mode) {
       }
 
       encodingMethods[source] = { prepareImagePayload, getDownloadStream };
+    }
+
+    if (isEnabled(process.env.AGENT_DEBUG_LOGGING)) {
+      logger.debug(
+        `[encodeAndFormat] processing file: id=${file.file_id} filepath=${file.filepath} height=${file.height} width=${file.width} source=${source} mode=${mode}`,
+      );
     }
 
     const preparePayload = encodingMethods[source].prepareImagePayload;
@@ -221,6 +232,11 @@ async function encodeAndFormat(req, files, params, mode) {
     };
 
     if (mode === VisionModes.agents) {
+      if (isEnabled(process.env.AGENT_DEBUG_LOGGING)) {
+        logger.debug(
+          `[encodeAndFormat] vision mode=agents pushing image_url for file=${file.file_id} url_prefix=${imagePart.image_url.url.substring(0, 40)}...`,
+        );
+      }
       result.image_urls.push({ ...imagePart });
       result.files.push({ ...fileMetadata });
       continue;
@@ -252,8 +268,14 @@ async function encodeAndFormat(req, files, params, mode) {
     result.files.push({ ...fileMetadata });
   }
   formattedImages.length = 0;
-  return { ...result };
-}
+
+  if (isEnabled(process.env.AGENT_DEBUG_LOGGING)) {
+    logger.debug(
+      `[encodeAndFormat] done: result.image_urls=${result.image_urls.length} result.files=${result.files.length}`,
+    );
+  }
+
+  return { ...result };}
 
 module.exports = {
   encodeAndFormat,

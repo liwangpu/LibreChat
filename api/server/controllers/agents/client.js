@@ -239,6 +239,21 @@ class AgentClient extends BaseClient {
       VisionModes.agents,
     );
     message.image_urls = image_urls.length ? image_urls : undefined;
+    if (isEnabled(process.env.AGENT_DEBUG_LOGGING)) {
+      logger.debug(
+        `[AgentClient] addImageURLs: attachments=${attachments.length} files, image_urls=${image_urls.length}, message.image_urls=${message.image_urls ? 'set' : 'undefined'}`,
+      );
+      if (image_urls.length > 0) {
+        logger.debug(
+          `[AgentClient] addImageURLs: first image_url.url starts with: ${image_urls[0].image_url.url.substring(0, 50)}...`,
+        );
+      }
+      for (const f of attachments) {
+        logger.debug(
+          `[AgentClient] addImageURLs file: id=${f.file_id} filepath=${f.filepath} height=${f.height} width=${f.width} source=${f.source ?? FileSources.local} type=${f.type}`,
+        );
+      }
+    }
     return files;
   }
 
@@ -276,6 +291,18 @@ class AgentClient extends BaseClient {
     const sharedRunAttachmentIds = new Set();
     if (this.options.attachments) {
       const attachments = await this.options.attachments;
+
+      if (isEnabled(process.env.AGENT_DEBUG_LOGGING)) {
+        logger.debug(
+          `[AgentClient] buildMessages: attachments resolved, count=${attachments.length}`,
+        );
+        for (const a of attachments) {
+          logger.debug(
+            `[AgentClient] attachment: id=${a.file_id} filepath=${a.filepath} height=${a.height} width=${a.width} type=${a.type} source=${a.source}`,
+          );
+        }
+      }
+
       const latestMessage = orderedMessages[orderedMessages.length - 1];
 
       for (const fileId of collectFileIds(attachments)) {
@@ -292,6 +319,17 @@ class AgentClient extends BaseClient {
 
       await this.addFileContextToMessage(latestMessage, attachments);
       const files = await this.processAttachments(latestMessage, attachments);
+
+      if (isEnabled(process.env.AGENT_DEBUG_LOGGING)) {
+        logger.debug(
+          `[AgentClient] buildMessages: after processAttachments, image_urls=${latestMessage.image_urls ? latestMessage.image_urls.length : 0}, files count=${files.length}, attachments type=${typeof this.options.attachments}`,
+        );
+        if (latestMessage.image_urls && latestMessage.image_urls.length > 0) {
+          logger.debug(
+            `[AgentClient] buildMessages: first image_url.url starts with: ${latestMessage.image_urls[0].image_url.url.substring(0, 50)}...`,
+          );
+        }
+      }
 
       this.options.attachments = files;
     }
@@ -371,6 +409,22 @@ class AgentClient extends BaseClient {
         logger.debug(
           `[AgentClient] msg[${i}] ${role}${suffix} id=…${id} db=${dbTokenCount} needsRecount=${needsTokenCount} recalced=${recalced} tokens=${normalizedTokenCount}`,
         );
+        if (role === 'user') {
+          const hasImageUrls = !!message.image_urls;
+          const contentIsArray = Array.isArray(formattedMessage.content);
+          const contentHasImageUrl =
+            contentIsArray &&
+            formattedMessage.content.some((p) => p && p.type === 'image_url');
+          logger.debug(
+            `[AgentClient] msg[${i}] hasImageUrls=${hasImageUrls} contentIsArray=${contentIsArray} contentHasImageUrl=${contentHasImageUrl}`,
+          );
+          if (contentHasImageUrl) {
+            const iuBlock = formattedMessage.content.find((p) => p && p.type === 'image_url');
+            logger.debug(
+              `[AgentClient] msg[${i}] image_url.url starts with: ${iuBlock.image_url.url.substring(0, 50)}...`,
+            );
+          }
+        }
       }
 
       return formattedMessage;

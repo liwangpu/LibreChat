@@ -32,11 +32,11 @@ describe('Document Parser', () => {
     const document = await parseDocument({ file });
 
     expect(document).toEqual({
-      bytes: 66,
+      bytes: 148,
       filename: 'sample.xlsx',
       filepath: 'document_parser',
       images: [],
-      text: 'Sheet One:\nData,on,first,sheet\nSecond Sheet:\nData,On\nSecond,Sheet\n',
+      text: '### Sheet One\n| Data | on | first | sheet |\n|------|----|-------|-------|\n### Second Sheet\n| Data   | On    |\n|--------|-------|\n| Second | Sheet |\n',
     });
   });
 
@@ -50,11 +50,11 @@ describe('Document Parser', () => {
     const document = await parseDocument({ file });
 
     expect(document).toEqual({
-      bytes: 31,
+      bytes: 74,
       filename: 'sample.xls',
       filepath: 'document_parser',
       images: [],
-      text: 'Sheet One:\nData,on,first,sheet\n',
+      text: '### Sheet One\n| Data | on | first | sheet |\n|------|----|-------|-------|\n',
     });
   });
 
@@ -68,11 +68,11 @@ describe('Document Parser', () => {
     const document = await parseDocument({ file });
 
     expect(document).toEqual({
-      bytes: 66,
+      bytes: 148,
       filename: 'sample.ods',
       filepath: 'document_parser',
       images: [],
-      text: 'Sheet One:\nData,on,first,sheet\nSecond Sheet:\nData,On\nSecond,Sheet\n',
+      text: '### Sheet One\n| Data | on | first | sheet |\n|------|----|-------|-------|\n### Second Sheet\n| Data   | On    |\n|--------|-------|\n| Second | Sheet |\n',
     });
   });
 
@@ -160,11 +160,11 @@ describe('Document Parser', () => {
     const document = await parseDocument({ file });
 
     expect(document).toEqual({
-      bytes: 31,
+      bytes: 74,
       filename: 'sample.xls',
       filepath: 'document_parser',
       images: [],
-      text: 'Sheet One:\nData,on,first,sheet\n',
+      text: '### Sheet One\n| Data | on | first | sheet |\n|------|----|-------|-------|\n',
     });
   });
 
@@ -224,11 +224,11 @@ describe('Document Parser', () => {
     const document = await parseDocument({ file });
 
     expect(document).toEqual({
-      bytes: 8,
+      bytes: 10,
       filename: 'empty.xlsx',
       filepath: 'document_parser',
       images: [],
-      text: 'Empty:\n\n',
+      text: '### Empty\n',
     });
   });
 

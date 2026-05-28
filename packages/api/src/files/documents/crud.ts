@@ -105,7 +105,138 @@ async function wordDocToText(file: Express.Multer.File): Promise<string> {
   return rawText.value;
 }
 
-/** Parses Excel sheet, returns text inside. */
+/**
+ * Format a cell value as a clean string for LLM consumption.
+ * - Numbers: strip floating-point artifacts (132.30000000000001 → "132.3").
+ * - Booleans: "TRUE" / "FALSE".
+ * - Dates: ISO string.
+ * - Objects: unwrap formula result, rich text, or hyperlink.
+ */
+function formatCellValue(value: unknown): string {
+  if (value == null) {
+    return '';
+  }
+  if (value instanceof Date) {
+    return value.toISOString();
+  }
+  if (typeof value === 'boolean') {
+    return value ? 'TRUE' : 'FALSE';
+  }
+  if (typeof value === 'number') {
+    if (Number.isInteger(value)) {
+      return String(value);
+    }
+    return parseFloat(value.toPrecision(12)).toString();
+  }
+  if (typeof value === 'object') {
+    const obj = value as Record<string, unknown>;
+    if ('result' in obj) {
+      return String(obj.result ?? '');
+    }
+    if ('richText' in obj) {
+      const rt = obj.richText as Array<{ text?: string }>;
+      return rt.map((r) => r.text ?? '').join('');
+    }
+    if ('hyperlink' in obj && 'text' in obj) {
+      const text = String(obj.text ?? '');
+      const link = String(obj.hyperlink ?? '');
+      if (link && text) {
+        return `[${text}](${link})`;
+      }
+      return link || text;
+    }
+    return String(value);
+  }
+  return String(value);
+}
+
+/** Check whether a row array is entirely empty. */
+function isEmptyRow(row: unknown[]): boolean {
+  return row.every((cell) => cell == null || cell === '' || cell === undefined);
+}
+
+/**
+ * Convert a workbook into a Markdown string with one table per sheet.
+ * Numeric precision is cleaned, empty rows are dropped, and each table is
+ * prefixed with a `### SheetName` heading.
+ */
+function workbookToMarkdown(
+  workbook: { SheetNames: string[]; Sheets: Record<string, object> },
+  utils: { sheet_to_json: Function },
+): string {
+  const parts: string[] = [];
+  for (const sheetName of workbook.SheetNames) {
+    const worksheet = workbook.Sheets[sheetName];
+    parts.push(`### ${sheetName}`);
+    const rows = readSheetData(worksheet, utils);
+    if (rows.length > 0) {
+      const markdown = rowsToMarkdown(rows);
+      if (markdown) {
+        parts.push(markdown);
+      }
+    }
+  }
+  return parts.join('\n') + '\n';
+}
+
+/**
+ * Read all data from a worksheet into a 2-D array.
+ * Each cell is passed through `formatCellValue`, rows are padded to the
+ * same column count, and empty data rows are filtered out (the header
+ * row is always kept).
+ */
+function readSheetData(worksheet: object, utils: { sheet_to_json: Function }): unknown[][] {
+  const raw = utils.sheet_to_json<unknown[]>(worksheet, { header: 1, raw: true });
+  if (raw.length === 0) {
+    return [];
+  }
+  const processed = raw.map((row) => {
+    if (!row) {
+      return [];
+    }
+    return row.map((cell) => formatCellValue(cell));
+  });
+  const maxCols = Math.max(...processed.map((r) => r.length), 0);
+  const padded = processed.map((row) => {
+    while (row.length < maxCols) {
+      row.push('');
+    }
+    return row;
+  });
+  const header = [padded[0]];
+  const dataRows = padded.slice(1).filter((row) => !isEmptyRow(row));
+  return [...header, ...dataRows];
+}
+
+/**
+ * Convert a 2-D array (header row + data rows) into a Markdown table.
+ */
+function rowsToMarkdown(rows: unknown[][]): string {
+  if (rows.length === 0) {
+    return '';
+  }
+  const colCount = Math.max(...rows.map((r) => r.length));
+  const colWidths = Array(colCount).fill(0);
+  for (const row of rows) {
+    for (let i = 0; i < row.length; i++) {
+      colWidths[i] = Math.max(colWidths[i], String(row[i] ?? '').length);
+    }
+  }
+  const fmt = (row: unknown[]) =>
+    '| ' +
+    row
+      .map((cell, i) => String(cell ?? '').padEnd(colWidths[i]))
+      .join(' | ') +
+    ' |';
+  const lines: string[] = [fmt(rows[0])];
+  lines.push('|' + colWidths.map((w) => '-'.repeat(w + 2)).join('|') + '|');
+  for (let i = 1; i < rows.length; i++) {
+    lines.push(fmt(rows[i]));
+  }
+  return lines.join('\n');
+}
+
+/** Parses Excel sheet, returns Markdown text inside. */
 async function excelSheetToText(file: Express.Multer.File): Promise<string> {
   // xlsx CDN build (0.20.x) does not bind fs internally when dynamically imported;
   // readFile() fails with "Cannot access file". read() takes a pre-loaded Buffer instead.
@@ -118,15 +249,7 @@ async function excelSheetToText(file: Express.Multer.File): Promise<string> {
     await assertSafeZipSize(data, { name: file.originalname ?? 'spreadsheet' });
   }
   const workbook = read(data, { type: 'buffer' });
-
-  let text = '';
-  for (const sheetName of workbook.SheetNames) {
-    const worksheet = workbook.Sheets[sheetName];
-    const worksheetAsCsvString = utils.sheet_to_csv(worksheet);
-    text += `${sheetName}:\n${worksheetAsCsvString}\n`;
-  }
-
-  return text;
+  return workbookToMarkdown(workbook, utils);
 }
 
 /**
